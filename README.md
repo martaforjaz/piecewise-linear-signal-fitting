@@ -24,3 +24,5 @@ python fit_signal.py
 ```
 
 To use course data obtained separately, run `python fit_signal.py --mat path/to/lm_dataset_task.mat --output figures/course`. The MAT file must contain the vectors `x`, `y`, `s`, `r`, `u` and `v`.
+
+[Generated example data](figures/synthetic-data.npz) contains the noisy observations and the initial parameters.

@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 
 
-def evaluate(x, parameters, segments):
+def evaluate(x, parameters, segments, *, jacobian=True):
     slopes, offsets, gate_slopes, gate_offsets = np.split(
         parameters, [segments, 2 * segments, 3 * segments - 1])
     times = x[:, None]
@@ -16,6 +16,8 @@ def evaluate(x, parameters, segments):
     weights /= weights.sum(axis=1, keepdims=True)
     lines = times * slopes + offsets
     prediction = (weights * lines).sum(axis=1)
+    if not jacobian:
+        return prediction, weights, None
     gate_derivative = (weights * (lines - prediction[:, None]))[:, :-1]
     jacobian = np.column_stack((times * weights, weights, times * gate_derivative, gate_derivative))
     return prediction, weights, jacobian
@@ -38,7 +40,7 @@ def fit(x, y, initial, segments, max_iterations=5000, tolerance=1e-4):
         diagonal = np.maximum(np.diag(hessian), 1e-12)
         step = np.linalg.solve(hessian + damping * np.diag(diagonal), -gradient)
         candidate = parameters + step
-        updated_residual = evaluate(x, candidate, segments)[0] - y
+        updated_residual = evaluate(x, candidate, segments, jacobian=False)[0] - y
         if updated_residual @ updated_residual < objective:
             parameters = candidate
             damping = max(damping / 3, 1e-12)
@@ -54,7 +56,7 @@ def example():
     rng = np.random.default_rng(2026)
     x = np.linspace(-8, 8, 100)
     truth = np.array([1.4, -0.9, 1.8, -1.2, 10, 1, -4, 10, -9, -6, -3, -12, 0, 0])
-    y = evaluate(x, truth, 4)[0] + rng.normal(0, 0.22, x.size)
+    y = evaluate(x, truth, 4, jacobian=False)[0] + rng.normal(0, 0.22, x.size)
     initial = truth + rng.normal(0, 0.23, truth.size)
     return x, y, initial, 4
 
@@ -63,7 +65,7 @@ def render(x, y, params, history, segments, output):
     import matplotlib.pyplot as plt
 
     grid = np.linspace(x.min(), x.max(), 500)
-    fitted, weights, _ = evaluate(grid, params, segments)
+    fitted, weights, _ = evaluate(grid, params, segments, jacobian=False)
     navy, plum, teal, clay = "#183653", "#6a476f", "#247d80", "#a65f49"
     fig, axes = plt.subplots(2, 2, figsize=(10, 6), layout="constrained")
     axes[0, 0].scatter(x, y, s=11, color=navy, alpha=0.35, label="Observations")
@@ -101,14 +103,14 @@ def main():
     else:
         x, y, initial, segments = example()
     parameters, history = fit(x, y, initial, segments)
-    predicted = evaluate(x, parameters, segments)[0]
+    predicted, _, jacobian = evaluate(x, parameters, segments)
     baseline = np.polyval(np.polyfit(x, y, 1), x)
     summary = {
         "observations": int(x.size),
         "iterations": len(history),
         "linear_baseline_rmse": float(np.sqrt(np.mean((baseline - y) ** 2))),
         "mixture_rmse": float(np.sqrt(np.mean((predicted - y) ** 2))),
-        "gradient_norm": float(np.linalg.norm(2 * evaluate(x, parameters, segments)[2].T @ (predicted - y))),
+        "gradient_norm": float(np.linalg.norm(2 * jacobian.T @ (predicted - y))),
     }
     args.output.mkdir(parents=True, exist_ok=True)
     render(x, y, parameters, history, segments, args.output)

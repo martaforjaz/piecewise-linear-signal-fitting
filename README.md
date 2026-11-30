@@ -27,4 +27,8 @@ python fit_signal.py
 
 To use course data obtained separately, run `python fit_signal.py --mat path/to/lm_dataset_task.mat --output figures/course`. The MAT file must contain the vectors `x`, `y`, `s`, `r`, `u` and `v`.
 
+I added an optional `--starts 6` search that includes a time-ordered piecewise regression initialization and seeded perturbations. On the course check dataset, the lowest in-sample RMSE fell from **2.541 to 2.081**. The course task dataset remained at **1.908** to three decimal places. I keep one start as the default for a direct recreation of the original initialization.
+
+[Course check fit and convergence](figures/course-check-multistart.pdf) · [Metrics](figures/course-check-multistart.json)
+
 [Generated example data](figures/synthetic-data.npz) contains the noisy observations and the initial parameters.

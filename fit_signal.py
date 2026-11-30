@@ -61,6 +61,39 @@ def example():
     return x, y, initial, 4
 
 
+def fit_multistart(x, y, initial, segments, starts, seed=42):
+    """Try reproducible nearby starts and retain the lowest residual objective."""
+    if starts == 1:
+        return fit(x, y, initial, segments)
+    rng = np.random.default_rng(seed)
+    scale = np.maximum(np.abs(initial), 1.0) * 0.12
+    best = None
+    best_sse = np.inf
+    groups = np.array_split(np.argsort(x), segments)
+    sorted_initial = None
+    if all(g.size > 1 and np.ptp(x[g]) > 0 for g in groups):
+        slopes, offsets = np.asarray([np.polyfit(x[g], y[g], 1) for g in groups]).T
+        boundaries = np.asarray([(x[a[-1]] + x[b[0]]) / 2 for a, b in zip(groups, groups[1:])])
+        spacing = 8 * segments / np.ptp(x)
+        gate_slopes = np.arange(segments) * spacing
+        gate_offsets = np.r_[0, -spacing * np.cumsum(boundaries)]
+        sorted_initial = np.r_[slopes, offsets, gate_slopes[:-1] - gate_slopes[-1],
+                               gate_offsets[:-1] - gate_offsets[-1]]
+    for index in range(starts):
+        if index == 0:
+            candidate = initial
+        elif index == 1 and sorted_initial is not None:
+            candidate = sorted_initial
+        else:
+            candidate = initial + rng.normal(size=initial.size) * scale
+        result = fit(x, y, candidate, segments)
+        residual = evaluate(x, result[0], segments, jacobian=False)[0] - y
+        sse = residual @ residual
+        if sse < best_sse:
+            best, best_sse = result, sse
+    return best
+
+
 def render(x, y, params, history, segments, output):
     import matplotlib.pyplot as plt
 
@@ -92,7 +125,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mat", type=Path, help="Optional original course MAT file")
     parser.add_argument("--output", type=Path, default=Path("figures"))
+    parser.add_argument("--starts", type=int, default=1)
     args = parser.parse_args()
+    if args.starts < 1:
+        parser.error("--starts must be positive")
     if args.mat:
         from scipy.io import loadmat
 
@@ -102,12 +138,13 @@ def main():
         segments = data["s"].size
     else:
         x, y, initial, segments = example()
-    parameters, history = fit(x, y, initial, segments)
+    parameters, history = fit_multistart(x, y, initial, segments, args.starts)
     predicted, _, jacobian = evaluate(x, parameters, segments)
     baseline = np.polyval(np.polyfit(x, y, 1), x)
     summary = {
         "observations": int(x.size),
         "iterations": len(history),
+        "starts": args.starts,
         "linear_baseline_rmse": float(np.sqrt(np.mean((baseline - y) ** 2))),
         "mixture_rmse": float(np.sqrt(np.mean((predicted - y) ** 2))),
         "gradient_norm": float(np.linalg.norm(2 * jacobian.T @ (predicted - y))),

@@ -1,0 +1,8 @@
+{
+  "observations": 100,
+  "iterations": 31,
+  "starts": 6,
+  "linear_baseline_rmse": 5.185815912174161,
+  "mixture_rmse": 2.080761159201536,
+  "gradient_norm": 4.3611196605711223e-05
+}
